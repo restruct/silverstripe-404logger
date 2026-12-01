@@ -56,18 +56,6 @@ class FourOhFourLoggerTest extends FunctionalTest
      * second time. Changing the stored form is a deliberate decision, not a side effect of a
      * refactor: existing rows need FourOhFourLogReferrerDecodeTask.
      */
-//    public function testReferrerIsStoredHtmlEntityEncoded()
-//    {
-//        $this->get('no-such-page-404logger', null, [
-//            'Referer' => " https://elsewhere.example/café?a=1&b=<x>&c='q'\"r\" ",
-//        ]);
-//
-//        $this->assertCount(1, FourOhFourLog::get());
-//        $this->assertSame(
-//            'https://elsewhere.example/caf&eacute;?a=1&amp;b=&lt;x&gt;&amp;c=&#039;q&#039;&quot;r&quot;',
-//            FourOhFourLog::get()->first()->Referrer
-//        );
-//    }
     public function testReferrerIsStoredTrimmedAndUnencoded()
     {
         $this->get('no-such-page-404logger', null, [

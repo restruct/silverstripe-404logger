@@ -151,8 +151,6 @@ class SearchLog
                     'Query' => $query
                     ))->first();
         if ($existing) {
-//            $existing->Count = $existing->Count+1;
-//            $existing->write();
             # Count raised in SQL, like FourOhFourLog::countHit(): setting Count = the value read
             # + 1 lost hits under concurrency, as requests that read the same value all wrote the
             # same result back. The forced ORM write stamps LastEdited (the last search).
@@ -170,7 +168,6 @@ class SearchLog
             return $existing;
         } else {
             $log = SearchLog::create();
-//            $log->Query = strtolower($query);
             # already normalised above
             $log->Query = $query;
             $log->Count = 1;
@@ -326,7 +323,6 @@ class SearchLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 
@@ -335,7 +331,6 @@ class SearchLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 
@@ -344,7 +339,6 @@ class SearchLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 
@@ -353,7 +347,6 @@ class SearchLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 }

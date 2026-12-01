@@ -24,7 +24,6 @@ class FourOhFourLogger
         # built from $_SERVER), and correct for a request constructed in code or by Director::test().
         $ref = $request->getHeader('Referer');
 		if (is_string($ref) && trim($ref) !== '') {
-//            $ref = htmlentities(trim($ref), ENT_QUOTES, 'UTF-8');
             # Stored as sent, only trimmed (#6). It was stored htmlentities()-encoded, and every
             # place it is shown escapes it again (the report's cells, its CSV), so a referrer with
             # '&' or quotes showed double-escaped ('&amp;amp;'). Escaping belongs to the output.
@@ -42,8 +41,6 @@ class FourOhFourLogger
             # hostname (a staging or secondary domain) would log its own internal links as
             # external. 2.x compared against $_SERVER['HTTP_HOST'], which is this same value.
             $ownHost = parse_url('//' . (string) $request->getHost(), PHP_URL_HOST);
-//            if (isset($parts['host']) && $ownHost
-//                    && mb_strpos($parts['host'], $ownHost) !== false) {
             if (isset($parts['host']) && $ownHost
                     && static::isSameSiteHost($parts['host'], $ownHost)) {
                 return;

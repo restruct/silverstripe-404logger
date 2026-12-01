@@ -273,11 +273,6 @@ class FourOhFourLog
         $hash = static::linkHash($link, $ref);
 
         // create or update log
-//        $existing = FourOhFourLog::get()->filter(
-//                array(
-//                    'Referrer' => $ref,
-//                    'Link' => $link
-//                    ))->first();
         # One indexed lookup. Only when that misses AND rows from before 3.1 are still unhashed,
         # fall back to the old (unindexed) lookup on Link + Referrer, and give the row found its
         # hash, so it is found by the index from then on.
@@ -290,7 +285,6 @@ class FourOhFourLog
             }
         }
         if ($existing) {
-//            $existing->Count = $existing->Count+1;
             # Re-set on every hit, so a change to the category config shows on the next hit.
             $existing->Category = $category;
             # A link marked handled that 404s again was not handled after all: show it again.
@@ -298,7 +292,6 @@ class FourOhFourLog
                 $existing->HandledAs = null;
                 $existing->HandledAt = null;
             }
-//            $existing->write();
             $existing = static::countHit($existing);
             static::countMonth($existing);
             return $existing;
@@ -321,8 +314,6 @@ class FourOhFourLog
             if (!$existing) {
                 throw $e;
             }
-//            $existing->Count = $existing->Count+1;
-//            $existing->write();
             $existing = static::countHit($existing);
             static::countMonth($existing);
             return $existing;
@@ -352,7 +343,6 @@ class FourOhFourLog
             array('"ID"' => (int) $row->ID)
         )->execute();
 
-//        return static::get()->byID($row->ID) ?: $row;
         # No re-read: this runs on every repeat 404, and the stored Count is already right
         # through the SQL increment above. The in-memory value is the one read plus this hit,
         # which misses only hits counted concurrently; nothing in the module reads it back.
@@ -727,7 +717,6 @@ class FourOhFourLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 
@@ -736,7 +725,6 @@ class FourOhFourLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 
@@ -745,7 +733,6 @@ class FourOhFourLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 
@@ -754,7 +741,6 @@ class FourOhFourLog
         # Report data (visited URLs, referrers, search terms) is for CMS users with report
         # access only; it used to be open to everyone. logHit() writes without a member and
         # does not go through this check (DataObject::write() does not call canCreate()).
-//        return true;
         return Permission::check('CMS_ACCESS_ReportAdmin', 'any', $member);
     }
 }

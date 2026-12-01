@@ -603,7 +603,6 @@ class FourOhFourReport extends Report
     {
         $full = (string) $item->$field;
         # LimitCharacters() works on the plain value and appends an ellipsis only when it truncates.
-//        $short = $item->dbObject($field)->LimitCharacters((int) static::config()->get('link_display_length'));
         # A Varchar field object built from the value rather than $item->dbObject(), which only a
         # DataObject has: the grouped view's rows are ArrayData.
         $short = DBField::create_field('Varchar', $full)->LimitCharacters((int) static::config()->get('link_display_length'));
