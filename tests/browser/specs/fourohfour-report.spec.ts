@@ -30,7 +30,7 @@ test('a 404 with an external referrer is logged, counted and listed in the repor
     // From another referrer: a row of its own in the per-referrer view.
     const other = `https://other.example/${t}`;
     expect((await visitor.get(`/${link}`, { headers: { Referer: other } })).status()).toBe(404);
-    // 3.2 groups the default view by link (owner-approved Phase 2, 2026-10-08): one row with the
+    // 3.2 groups the default view by link (approved by mic, Phase 2, 2026-10-08): one row with the
     // summed count and the latest referrer. The per-referrer rows are the "per link and referrer" view.
     grid = await reloadReport(page, 'fourOhFour');
     await expect(rowsWhere(grid, 'Link', link)).toHaveCount(1);
