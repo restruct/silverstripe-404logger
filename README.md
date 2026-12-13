@@ -135,6 +135,8 @@ expressions stay in `FourOhFourLog.ignore_patterns` (YAML).
 * Logged from the request parameter(s) configured below, on any front-end page.
 * Queries are trimmed, lower-cased and truncated to 255 characters; each distinct query is one row
   with a hit count. Empty values and array values (`?Search[]=...`) are ignored.
+* Rows are matched case-insensitively through a unique hash column (`QueryHash`), so two visitors
+  searching for a new term at the same moment still get one row for it.
 * Noise is not logged (see below): single characters (except in Chinese, Japanese and Korean),
   bare numbers and dates (`2026`, `12-34-56`), strings that are almost all symbols (`%%%`),
   injection probes (`65'123`, `1 and 1=1`, `<script>`) and file names (`logo.png`). Queries such as
@@ -361,12 +363,38 @@ And the checks they use:
 * `SearchLog::isNoise(string $query): bool` - whether a query would be dropped.
 * `SearchLog::looksLikeNoise(string $query): bool` - the same rules, whatever `ignore_noise` says.
 * `SearchLog::termStats(...)` - the derived figures of the search terms report for one term.
+* `SearchLog::queryHash(string $query): string` - the `QueryHash` of a (normalised) query.
 * `FourOhFourLog::matchesIgnoreList(string $link): bool` - whether a link is on the CMS ignore list.
 * `FourOhFourLog::markHandled(array $links, string $as): int` - mark the rows of these links handled.
 * `HitMonthCounter::totalsSince(string $monthClass, int $yearMonth): array` - hits per log row from
   a month on.
 
 The classes are in the global namespace.
+
+### Upgrading from 3.4
+
+Run a database build. It adds the column `SearchLog.QueryHash` with a unique index; this is safe on
+a table that already holds duplicate rows, because existing rows get `NULL` there and a unique
+index allows any number of `NULL`s. Up to 3.4 two first searches for the same term at the same
+moment could each create a row, so the search terms report listed the term more than once (#11).
+Then run the merge task once:
+
+```
+# Silverstripe 6
+vendor/bin/sake tasks:SearchLogMergeTask --dry-run
+vendor/bin/sake tasks:SearchLogMergeTask
+# Silverstripe 5
+vendor/bin/sake dev/tasks/SearchLogMergeTask dry-run=1
+vendor/bin/sake dev/tasks/SearchLogMergeTask
+```
+
+It gives every existing row its hash and merges the rows that are one search term, including
+rows from before 3.0 that differ only in non-ASCII case: summed count and monthly counts, earliest
+first search, latest last search. It works in chunks (`--chunk-size=N` / `chunk-size=N`, default
+1000) and can be stopped and run again; a second run finds nothing to do. Until it has run, a
+search for a term with an old row still counts on that row and gives it its hash.
+
+Coming from 3.3 or earlier, also follow the sections below.
 
 ### Upgrading from 3.3
 

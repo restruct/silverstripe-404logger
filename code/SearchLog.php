@@ -79,6 +79,10 @@ class SearchLog
     private static $db = array(
         'Query' => 'Varchar(255)',
         'Count' => 'Int',
+        # sha1 of the normalised query (queryHash()): the UNIQUE lookup key, so two concurrent
+        # first searches for one term cannot both insert a row (#11). NULL on rows logged before
+        # 3.5 until SearchLogMergeTask, or the term's next search, fills it in.
+        'QueryHash' => 'Varchar(40)',
     );
 
     private static $has_many = array(
@@ -110,7 +114,13 @@ class SearchLog
         # whole table. Not UNIQUE: tables from before 3.0 can hold rows that differ only in
         # non-ASCII case (stored before queries were lower-cased with mb_strtolower()), and a
         # UNIQUE index would make dev/build fail on them.
+        # Since 3.5 uniqueness is enforced by the QueryHash index below instead, which is safe on
+        # such tables; this one stays for the fallback lookup of rows logged before 3.5.
         'Query' => true,
+        # UNIQUE so concurrent first searches cannot create two rows for one term (#11). Safe to
+        # add to a table that already holds duplicates: QueryHash is NULL on every old row, and a
+        # UNIQUE index accepts any number of NULLs (MySQL and MariaDB alike).
+        'QueryHash' => array('type' => 'unique', 'columns' => array('QueryHash')),
     );
 
     private static $summary_fields = array(
@@ -145,36 +155,102 @@ class SearchLog
             $query = mb_substr($query, 0, $size);
         }
 
+        $hash = static::queryHash($query);
+
         // create or update log
-        $existing = SearchLog::get()->filter(
-                array(
-                    'Query' => $query
-                    ))->first();
-        if ($existing) {
-            # Count raised in SQL, like FourOhFourLog::countHit(): setting Count = the value read
-            # + 1 lost hits under concurrency, as requests that read the same value all wrote the
-            # same result back. The forced ORM write stamps LastEdited (the last search).
-            $existing->write(false, false, true);
-            $table = static::getSchema()->tableName(static::class);
-            SQLUpdate::create(
-                "\"$table\"",
-                array('"Count"' => array('"Count" + ?' => array(1))),
-                array('"ID"' => (int) $existing->ID)
-            )->execute();
-            # No re-read on this hot path: the stored Count is right through the increment; the
-            # in-memory one is the value read plus this hit. Set after the write, never written.
-            $existing->Count = (int) $existing->Count + 1;
-            static::countMonth($existing);
-            return $existing;
-        } else {
-            $log = SearchLog::create();
-            # already normalised above
-            $log->Query = $query;
-            $log->Count = 1;
-            $log->write();
-            static::countMonth($log);
-            return $log;
+        # One indexed lookup on the UNIQUE hash. Only when that misses AND rows from before 3.5
+        # are still unhashed, fall back to the lookup on Query, and give the row found its hash,
+        # so the index finds it from then on.
+        $existing = static::get()->filter('QueryHash', $hash)->first();
+        if (!$existing) {
+            $existing = static::findUnhashed($query);
+            if ($existing) {
+                $existing->Query = $query;
+                $existing->QueryHash = $hash;
+            }
         }
+        if ($existing) {
+            return static::countHit($existing);
+        }
+
+        $log = SearchLog::create();
+        # already normalised above
+        $log->Query = $query;
+        $log->QueryHash = $hash;
+        $log->Count = 1;
+        try {
+            $log->write();
+        } catch (\Exception $e) {
+            # Two concurrent first searches for one term (#11): the other request inserted the row
+            # between our lookup and our insert, and the UNIQUE index rejected ours (a
+            # ValidationException on both majors, whose class moved namespace in Silverstripe 6,
+            # hence the broad catch). Count the hit on that row instead. Anything else is rethrown.
+            $existing = static::get()->filter('QueryHash', $hash)->first();
+            if (!$existing) {
+                throw $e;
+            }
+            return static::countHit($existing);
+        }
+        static::countMonth($log);
+        return $log;
+    }
+
+    /**
+     * Count one search on an existing row. The forced ORM write stamps LastEdited (the last
+     * search) with the row's other changes (a backfilled hash); the Count is then raised in SQL.
+     *
+     * @param SearchLog $existing
+     * @return SearchLog The same row, its in-memory Count = the value read + 1
+     */
+    protected static function countHit($existing)
+    {
+        # Count raised in SQL, like FourOhFourLog::countHit(): setting Count = the value read
+        # + 1 lost hits under concurrency, as requests that read the same value all wrote the
+        # same result back. The forced ORM write stamps LastEdited (the last search).
+        $existing->write(false, false, true);
+        $table = static::getSchema()->tableName(static::class);
+        SQLUpdate::create(
+            "\"$table\"",
+            array('"Count"' => array('"Count" + ?' => array(1))),
+            array('"ID"' => (int) $existing->ID)
+        )->execute();
+        # No re-read on this hot path: the stored Count is right through the increment; the
+        # in-memory one is the value read plus this hit. Set after the write, never written.
+        $existing->Count = (int) $existing->Count + 1;
+        static::countMonth($existing);
+        return $existing;
+    }
+
+    /**
+     * The QueryHash of a query: sha1 of the query lower-cased and trimmed, as logHit() stores it
+     * (the caller fits it to the column first). Lower-cased here too, so rows stay keyed
+     * case-insensitively, as they were by the lookup on the case-insensitive Query column.
+     *
+     * @param string $query
+     * @return string
+     */
+    public static function queryHash($query)
+    {
+        return sha1(mb_strtolower(trim((string) $query)));
+    }
+
+    /**
+     * Find a row from before 3.5 (QueryHash still NULL) for this query. Returns null at the cost
+     * of one indexed query once no unhashed rows are left (after SearchLogMergeTask has run).
+     *
+     * @param string $query Normalised query, fitted to the column
+     * @return SearchLog|null
+     */
+    protected static function findUnhashed($query)
+    {
+        $unhashed = static::get()->filter('QueryHash', null);
+        if (!$unhashed->exists()) {
+            return null;
+        }
+
+        # The Query column's collation is case-insensitive (MySQL's defaults), as the lookup on it
+        # was before 3.5.
+        return $unhashed->filter('Query', $query)->first();
     }
 
     /**

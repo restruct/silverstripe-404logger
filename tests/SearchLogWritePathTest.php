@@ -42,4 +42,31 @@ class SearchLogWritePathTest extends SapphireTest
         # The returned row is not re-read (hot path): its Count is the value read + this hit.
         $this->assertSame(2, (int) $log->Count);
     }
+
+    /**
+     * #11: two first searches for the same term at the same time both missed the lookup and both
+     * inserted, so the term got two rows (8 processes x 25 searches gave 8 rows for one term).
+     * The rival's insert now wins and this request counts its hit on that row.
+     */
+    public function testLosingTheFirstSearchRaceCountsOnTheWinnersRow()
+    {
+        SearchLogWriteSpy::$raceFirstSearch = true;
+
+        $log = SearchLog::logHit('Race Term');
+
+        $this->assertCount(1, SearchLog::get(), 'one row for the term, not one per request');
+        $row = SearchLog::get()->first();
+        $this->assertSame(2, (int) $row->Count, "the rival's hit plus this one");
+        $this->assertSame((int) $row->ID, (int) $log->ID, 'logHit() returns the row it counted on');
+    }
+
+    public function testRepeatSearchIsFoundByHashAndNeverInserts()
+    {
+        SearchLog::logHit('opening hours');
+        SearchLog::logHit('Opening Hours');
+        SearchLog::logHit('  OPENING HOURS ');
+
+        $this->assertSame(1, SearchLogWriteSpy::$inserts, 'repeat searches update, they do not insert');
+        $this->assertSame(3, (int) SearchLog::get()->first()->Count);
+    }
 }
