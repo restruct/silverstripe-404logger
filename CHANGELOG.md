@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.5.0 (2026-12-13)
+
+Upgrading: run a database build, then `SearchLogMergeTask` once (README, "Upgrading from 3.4").
+
+### Fixed
+
+- **Concurrent first searches for one term create one search log row** (#11). Two requests that
+  searched for a new term at the same moment could both miss the lookup and both insert a row, so
+  the search terms report listed the term several times (total counts were right). `SearchLog`
+  now has a `QueryHash` column (sha1 of the normalised query) with a unique index; the losing
+  insert is rejected and its hit is counted on the winner's row, as `FourOhFourLog` has done since
+  3.1. Rows from before 3.5 are still found by their query and get their hash on the next search.
+
+### Added
+
+- **`SearchLogMergeTask`**, a one-off upgrade task for the above: fills in `QueryHash` on existing
+  rows and merges rows that are one search term (summed count and monthly counts, earliest first
+  and latest last search). `--dry-run` / `dry-run=1` reports first; safe to run more than once.
+- `SearchLog::queryHash()`.
+
 ## 3.4.0 (2026-11-09)
 
 Upgrading: run `FourOhFourLogReferrerDecodeTask` once after deploying (README, "Upgrading from
